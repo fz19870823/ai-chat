@@ -1,0 +1,1 @@
+-keep class com.aichat.app.data.api.** { *; }
