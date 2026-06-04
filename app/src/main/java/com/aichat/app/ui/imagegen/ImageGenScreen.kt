@@ -205,6 +205,64 @@ fun ImageGenScreen(
                             Text("生成图片")
                         }
                     }
+
+                    // 自动重试状态提示
+                    uiState.retryStatus?.let { status ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(12.dp),
+                                strokeWidth = 1.5.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = status,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    // 自动重试开关
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(12.dp),
+                            tint = if (uiState.autoRetryEnabled)
+                                MaterialTheme.colorScheme.primary
+                            else
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = "自动重试",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (uiState.autoRetryEnabled)
+                                MaterialTheme.colorScheme.primary
+                            else
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                        )
+                        Switch(
+                            checked = uiState.autoRetryEnabled,
+                            onCheckedChange = viewModel::onAutoRetryToggleChanged,
+                            modifier = Modifier
+                                .height(20.dp)
+                                .padding(end = 4.dp)
+                        )
+                    }
                 }
             }
 

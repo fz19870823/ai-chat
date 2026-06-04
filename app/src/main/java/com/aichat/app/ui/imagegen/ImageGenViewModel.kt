@@ -7,6 +7,7 @@ import com.aichat.app.data.datastore.ApiConfig
 import com.aichat.app.data.repository.ImageGenRepository
 import com.aichat.app.data.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,21 +47,55 @@ class ImageGenViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(imageCount = count)
     }
 
+    fun onAutoRetryToggleChanged(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(autoRetryEnabled = enabled)
+    }
+
     fun generateImage() {
         val prompt = _uiState.value.prompt.trim()
         if (prompt.isEmpty() || _uiState.value.isLoading) return
 
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, error = null, generatedUrls = emptyList())
+            _uiState.value = _uiState.value.copy(
+                isLoading = true,
+                error = null,
+                generatedUrls = emptyList(),
+                retryStatus = null
+            )
 
-            try {
-                val urls = imageGenRepository.generateImage(
-                    prompt = prompt,
-                    size = _uiState.value.selectedSize,
-                    n = _uiState.value.imageCount,
-                    apiConfig = currentApiConfig
-                )
+            val maxRetries = if (_uiState.value.autoRetryEnabled) 3 else 1
+            var urls: List<String> = emptyList()
+            var lastError: String? = null
 
+            for (attempt in 1..maxRetries) {
+                try {
+                    urls = imageGenRepository.generateImage(
+                        prompt = prompt,
+                        size = _uiState.value.selectedSize,
+                        n = _uiState.value.imageCount,
+                        apiConfig = currentApiConfig
+                    )
+
+                    if (urls.isNotEmpty()) break
+
+                    if (attempt < maxRetries && _uiState.value.autoRetryEnabled) {
+                        val msg = "未检测到图片，自动重试 ($attempt/$maxRetries)..."
+                        _uiState.value = _uiState.value.copy(retryStatus = msg)
+                        delay(1500)
+                    } else {
+                        lastError = "未检测到图片"
+                    }
+                } catch (e: Exception) {
+                    lastError = e.message
+                    if (attempt < maxRetries && _uiState.value.autoRetryEnabled) {
+                        val msg = "失败，自动重试 ($attempt/$maxRetries)..."
+                        _uiState.value = _uiState.value.copy(retryStatus = msg)
+                        delay(1500)
+                    }
+                }
+            }
+
+            if (urls.isNotEmpty()) {
                 urls.forEach { url ->
                     val image = GeneratedImage(
                         prompt = prompt,
@@ -68,13 +103,19 @@ class ImageGenViewModel @Inject constructor(
                     )
                     imageGenRepository.insertImage(image)
                 }
-
-                _uiState.value = _uiState.value.copy(generatedUrls = urls, prompt = "")
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(error = e.message)
-            } finally {
-                _uiState.value = _uiState.value.copy(isLoading = false)
+                _uiState.value = _uiState.value.copy(
+                    generatedUrls = urls,
+                    prompt = "",
+                    retryStatus = null
+                )
+            } else {
+                _uiState.value = _uiState.value.copy(
+                    error = lastError,
+                    retryStatus = null
+                )
             }
+
+            _uiState.value = _uiState.value.copy(isLoading = false)
         }
     }
 
@@ -89,5 +130,7 @@ data class ImageGenUiState(
     val imageCount: Int = 1,
     val isLoading: Boolean = false,
     val error: String? = null,
-    val generatedUrls: List<String> = emptyList()
+    val generatedUrls: List<String> = emptyList(),
+    val autoRetryEnabled: Boolean = true,
+    val retryStatus: String? = null
 )
